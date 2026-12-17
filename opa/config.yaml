@@ -1,0 +1,5 @@
+storage:
+  disk:
+    directory: /var/lib/opa
+    partitions:
+      - /ckan/resource_policies
