@@ -1,52 +1,116 @@
 volumes:
   ckan_storage:
+  ckan_resources:
+  odkn_private_keys:
+  odkn_public_keys:
+  opa_data:
   pg_data:
   solr_data:
-  pip_cache:
-  site_packages:
-  local_bin:
-  home_dir:
 
 services:
 
+  opa:
+    image: openpolicyagent/opa:${OPA_VERSION:-1.1.0-static}
+    user: "0:0"
+    command:
+      - "run"
+      - "--server"
+      - "--addr=0.0.0.0:8181"
+      - "--log-level=info"
+      - "--config-file=/etc/opa/config.yaml"
+      - "/policies"
+    ports:
+      - "127.0.0.1:8181:8181"
+    volumes:
+      - ./opa/config.yaml:/etc/opa/config.yaml:ro
+      - ./opa/policies:/policies:ro
+      - opa_data:/var/lib/opa
+    restart: unless-stopped
+
   ckan-dev:
+    image: sociest-ckan-dev:2.11
     platform: linux/amd64
     build:
-      context: ckan/
-      dockerfile: Dockerfile.dev
+      context: .
+      dockerfile: ckan/Dockerfile.dev
       args:
-        - TZ=${TZ}
+        - TZ=${TZ:-UTC}
     env_file:
       - .env
-    links:
-      - db
-      - solr
-      - redis
+    environment:
+      - ODKN_ROLE=web
+      - CKAN_DEBUG=true
+      - CKAN_INTERNAL_URL=http://ckan-dev:5000
+      - ODKN_SIGNING_KEY_PATH=
+      - ODKN_PUBLIC_KEYS_JSON=/etc/odkn-public/public_keys.json
+    depends_on:
+      db:
+        condition: service_healthy
+      solr:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      opa:
+        condition: service_started
     ports:
-      - "0.0.0.0:${CKAN_PORT_HOST}:5000"
+      - "0.0.0.0:${CKAN_PORT_HOST:-5000}:5000"
     volumes:
       - ckan_storage:/var/lib/ckan
+      - ckan_resources:/var/lib/ckan/resources
+      - odkn_public_keys:/etc/odkn-public:ro
       - ./src:/srv/app/src_extensions
-      - pip_cache:/root/.cache/pip
-      - site_packages:/usr/local/lib/python3.10/site-packages
-      - local_bin:/usr/local/bin
-      - home_dir:/srv/app/
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:5000"]
-      interval: 60s
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:5000/api/action/status_show"]
+      interval: 30s
       timeout: 10s
-      retries: 3
+      retries: 5
+      start_period: 60s
 
-  datapusher:
+  odkn-worker:
+    image: sociest-ckan-dev:2.11
     platform: linux/amd64
-    image: ckan/ckan-base-datapusher:${DATAPUSHER_VERSION}
+    env_file:
+      - .env
+    environment:
+      - ODKN_ROLE=worker
+      - CKAN_INTERNAL_URL=http://ckan-dev:5000
+      - ODKN_SIGNING_KEY_PATH=/run/odkn-secrets/ed25519-priv.pem
+      - ODKN_PUBLIC_KEYS_JSON=/etc/odkn-public/public_keys.json
+    depends_on:
+      db:
+        condition: service_healthy
+      solr:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      opa:
+        condition: service_started
+    volumes:
+      - ckan_storage:/var/lib/ckan
+      - ckan_resources:/var/lib/ckan/resources:ro
+      - odkn_private_keys:/run/odkn-secrets
+      - odkn_public_keys:/etc/odkn-public
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8800"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
+
+  odkn-ingest-worker:
+    image: sociest-ckan-dev:2.11
+    platform: linux/amd64
+    env_file:
+      - .env
+    environment:
+      - ODKN_ROLE=ingest
+      - CKAN_INTERNAL_URL=http://ckan-dev:5000
+      - CKAN_STORAGE_PATH=/tmp/ckan-ingest-storage
+      - ODKN_STATIC_CLEAR_DIR=/tmp/ckan-ingest-storage/unused_static
+      - ODKN_SIGNING_KEY_PATH=
+      - ODKN_PUBLIC_KEYS_JSON=
+    depends_on:
+      ckan-dev:
+        condition: service_healthy
+    volumes:
+      - ckan_resources:/tmp/ckan-ingest-storage/resources
+    restart: unless-stopped
 
   db:
     build:
@@ -66,18 +130,27 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
-     
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   solr:
     platform: linux/amd64
-    image: ckan/ckan-solr:${SOLR_IMAGE_VERSION}
+    image: ckan/ckan-solr:${SOLR_IMAGE_VERSION:-2.11-solr9}
     volumes:
       - solr_data:/var/solr
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:8983/solr/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   redis:
-    image: redis:${REDIS_VERSION}
+    image: redis:${REDIS_VERSION:-7-alpine}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "-e", "QUIT"]
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10

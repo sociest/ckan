@@ -15,9 +15,9 @@ RUN mkdir -p ${NGINX_DIR}/certs
 
 ENTRYPOINT \
   openssl req \
-    -subj '/C=DE/ST=Berlin/L=Berlin/O=None/CN=localhost' \
+    -subj '/C=BO/ST=LaPaz/L=LaPaz/O=SOCIEST/CN=localhost' \
     -x509 -newkey rsa:4096 \
-    -nodes -keyout /etc/nginx/ssl/default_key.pem \
+    -nodes \
     -keyout ${NGINX_DIR}/certs/ckan-local.key \
     -out ${NGINX_DIR}/certs/ckan-local.crt \
     -days 365 && \

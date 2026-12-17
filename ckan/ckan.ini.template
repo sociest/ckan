@@ -1,0 +1,159 @@
+[DEFAULT]
+debug = ${CKAN_DEBUG}
+
+[server:main]
+use = egg:Paste#http
+host = 0.0.0.0
+port = 5000
+
+[app:main]
+use = egg:ckan
+full_stack = true
+cache_dir = /tmp/%(ckan.site_id)s/
+
+beaker.session.key = ckan
+beaker.session.secret = ${BEAKER_SESSION_SECRET}
+SECRET_KEY = ${BEAKER_SESSION_SECRET}
+app_instance_uuid = ${APP_INSTANCE_UUID}
+
+api_token.jwt.encode.secret = ${API_TOKEN_JWT_ENCODE_SECRET}
+api_token.jwt.decode.secret = ${API_TOKEN_JWT_DECODE_SECRET}
+api_token.jwt.algorithm = HS256
+
+sqlalchemy.url = ${CKAN_SQLALCHEMY_URL}
+ckan.datastore.write_url = ${CKAN_DATASTORE_WRITE_URL}
+ckan.datastore.read_url = ${CKAN_DATASTORE_READ_URL}
+
+ckan.site_url = ${CKAN_SITE_URL}
+ckan.site_id = ${CKAN_SITE_ID}
+ckan.site_title = ${CKAN_SITE_TITLE}
+ckan.site_description = ${CKAN_SITE_DESCRIPTION}
+ckan.storage_path = ${CKAN_STORAGE_PATH}
+ckan.max_resource_size = ${CKAN_MAX_UPLOAD_SIZE_MB}
+solr_url = ${CKAN_SOLR_URL}
+ckan.search.solr_commit = false
+ckan.redis.url = ${CKAN_REDIS_URL}
+ckan.cors.origin_allow_all = true
+
+# Enable dataset collaborators alongside ckanext-permissions
+ckan.auth.allow_dataset_collaborators = true
+
+# Canonical plugin load order:
+# envvars -> permissions/tables (first IPermissionLabels) -> views/duckdb/geoview -> s3 -> dcat -> fluent -> scheming -> theme/openapi -> odkn -> odkn_ingest
+ckan.plugins = ${CKAN_PLUGINS_RESOLVED}
+
+# Default views for newly uploaded resources (DuckDB view replaces Postgres DataStore DataTables)
+ckan.views.default_views = image_view text_view duckdb_view geo_view geojson_view wmts_view shp_view
+
+# ckanext-permissions: central custom roles & capability registration
+ckanext.permissions.permission_groups =
+    ckanext.permissions:default_group.yaml
+    ckanext.duckdb_datastore:permissions.yaml
+ckanext.permissions.roles =
+    ckanext.duckdb_datastore:roles.yaml
+
+# Standalone DuckDB DataStore + Open Policy Agent (OPA) settings
+ckanext.duckdb_datastore.opa_url = ${OPA_URL}
+ckanext.duckdb_datastore.opa_decision_path = ckan/data_access/decision
+ckanext.duckdb_datastore.opa_timeout_s = 5.0
+ckanext.duckdb_datastore.opa_fail_closed = ${OPA_FAIL_CLOSED}
+ckanext.duckdb_datastore.memory_limit = ${DUCKDB_MEMORY_LIMIT}
+ckanext.duckdb_datastore.threads = ${DUCKDB_THREADS}
+ckanext.duckdb_datastore.query_timeout_s = ${DUCKDB_QUERY_TIMEOUT_S}
+ckanext.duckdb_datastore.max_limit = 5000
+ckanext.duckdb_datastore.default_limit = 100
+ckanext.duckdb_datastore.allow_remote_urls = false
+ckanext.duckdb_datastore.auto_parquet = ${DUCKDB_AUTO_PARQUET}
+
+# Scheming, Fluent & DCAT presets
+scheming.dataset_schemas = ckanext.odkn:schemas/odkn_dataset_example.json
+scheming.presets = ckanext.scheming:presets.json ckanext.fluent:presets.json ckanext.odkn:schemas/presets.json
+ckanext.dcat.enable_content_negotiation = false
+
+# GeoView settings
+ckanext.geoview.ol_viewer.formats = wms kml geojson gml
+ckanext.geoview.shp_viewer.srid = 4326
+
+# OpenAPI / Swagger UI settings (CKAN API + DuckDB/OPA DataStore API)
+ckanext.openapi.endpoints = ${OPENAPI_ENDPOINTS}
+
+# S3 FileStore settings (external S3 / R2 / Spaces / MinIO via .env)
+ckanext.s3filestore.aws_bucket_name = ${S3_BUCKET_NAME}
+ckanext.s3filestore.region_name = ${S3_REGION_NAME}
+ckanext.s3filestore.signature_version = ${S3_SIGNATURE_VERSION}
+ckanext.s3filestore.aws_access_key_id = ${S3_ACCESS_KEY_ID}
+ckanext.s3filestore.aws_secret_access_key = ${S3_SECRET_ACCESS_KEY}
+ckanext.s3filestore.aws_storage_path = ${S3_STORAGE_PATH}
+ckanext.s3filestore.acl = ${S3_ACL}
+ckanext.s3filestore.addressing_style = ${S3_ADDRESSING_STYLE}
+ckanext.s3filestore.filesystem_download_fallback = ${S3_FILESYSTEM_FALLBACK}
+ckanext.s3filestore.check_access_on_startup = ${S3_CHECK_ACCESS_ON_STARTUP}
+
+# ODKN v0.3 settings (includes built-in DuckDB + OPA IODKNStandard adapter)
+ckanext.odkn.base_uri = ${ODKN_BASE_URI}
+ckanext.odkn.portal_prefix = ${ODKN_PORTAL_PREFIX}
+ckanext.odkn.storage_dir = ${CKAN_STORAGE_PATH}/odkn
+ckanext.odkn.static_clear_dir = ${ODKN_STATIC_CLEAR_DIR}
+ckanext.odkn.static_base_url = ${CKAN_SITE_URL}/odkn/static/current
+ckanext.odkn.signing_key_path = ${ODKN_SIGNING_KEY_PATH}
+ckanext.odkn.public_keys_json = ${ODKN_PUBLIC_KEYS_JSON}
+ckanext.odkn.max_contract_bytes = 4194304
+ckanext.odkn.snapshot_dcat_jsonld = true
+ckanext.odkn.opa_url = ${OPA_URL}
+ckanext.odkn.opa_timeout_s = 5.0
+
+# ODKN Ingest settings (selective mirroring & forking of external ODKN catalogs)
+ckanext.odkn.ingest.allow_insecure_http = ${ODKN_INGEST_ALLOW_INSECURE_HTTP}
+ckanext.odkn.ingest.max_sources = 25
+ckanext.odkn.ingest.max_items_per_source = 500
+ckanext.odkn.ingest.max_portal_items = 2000
+ckanext.odkn.ingest.min_poll_minutes = 5
+ckanext.odkn.ingest.http_connect_timeout_s = 10
+ckanext.odkn.ingest.http_read_timeout_s = 20
+ckanext.odkn.ingest.queue_wait_timeout_s = 300
+ckanext.odkn.ingest.job_timeout_s = 300
+ckanext.odkn.ingest.max_index_bytes = 16777216
+ckanext.odkn.ingest.max_pack_bytes = 4194304
+ckanext.odkn.ingest.max_zip_indexed_entries = 200
+ckanext.odkn.ingest.churn_threshold_default = 0.25
+ckanext.odkn.ingest.consecutive_transport_error_limit = 5
+ckanext.odkn.ingest.mirror_data_mode = auto
+ckanext.odkn.ingest.max_resource_bytes = 26214400
+
+# Localization
+ckan.locale_default = ${CKAN_LOCALE_DEFAULT}
+ckan.locales_offered = ${CKAN_LOCALES_OFFERED}
+
+[loggers]
+keys = root, ckan, ckanext
+
+[handlers]
+keys = console
+
+[formatters]
+keys = generic
+
+[logger_root]
+level = WARNING
+handlers = console
+
+[logger_ckan]
+level = INFO
+handlers = console
+qualname = ckan
+propagate = 0
+
+[logger_ckanext]
+level = INFO
+handlers = console
+qualname = ckanext
+propagate = 0
+
+[handler_console]
+class = StreamHandler
+args = (sys.stderr,)
+level = NOTSET
+formatter = generic
+
+[formatter_generic]
+format = %(asctime)s %(levelname)-5.5s [%(name)s] %(message)s
